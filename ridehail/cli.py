@@ -3,6 +3,11 @@ import sys
 from pathlib import Path
 
 from ridehail import db
+from load import upload_cities
+from load import upload_drivers
+from load import upload_all_trips
+from load import upload_trip
+
 
 DATA_DIR = Path("/data")
 REFERENCE_DIR = DATA_DIR / "reference"
@@ -15,16 +20,20 @@ def cmd_close(args: argparse.Namespace) -> int:
     applied = db.apply_schema()
     print(f"schema {len(applied)} file{'s' if len(applied) != 1 else ''} applied")
 
-    # TODO: load REFERENCE_DIR / "cities.csv" and "drivers.csv"
-    # TODO: load every INCOMING_DIR / "trips_*.csv", in file-name order,
-    #          printing one reconciliation line per file
+    upload_cities(REFERENCE_DIR)
+    upload_drivers(REFERENCE_DIR)
+    upload_all_trips(INCOMING_DIR)
+
+
+    upload_all_trips(INCOMING_DIR)
     # TODO: write the reports into REPORTS_DIR
-    print("TODO reference data, trip files, reports")
+    print("TODO, reports")
     return 0
 
 
 def cmd_load(args: argparse.Namespace) -> int:
     # TODO: load a single trip file (args.path) under the same rules as close
+    upload_trip(args.path)
     print(f"load: not implemented yet ({args.path})", file=sys.stderr)
     return 1
 
