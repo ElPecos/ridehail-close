@@ -7,13 +7,13 @@ import json
 from .validate import format_cities
 from .validate import format_drivers
 from .validate import format_trip
+from .db import _connection
+from .db import execute
 
-
-DATA_DIR = Path("data")
+DATA_DIR = Path("/data")
 REFERENCE_DIR = DATA_DIR / "reference"
 INCOMING_DIR = DATA_DIR / "incoming"
-REPORTS_DIR = Path("reports")
-
+REPORTS_DIR = Path("/reports")
 
 
 def calculate_sha256(path: Path) -> str:
@@ -25,7 +25,9 @@ def calculate_sha256(path: Path) -> str:
     return sha256.hexdigest()
 
 
-def insert_loaded_file(file_name: str, sha256: str, loaded_at: datetime) -> None:
+def insert_loaded_file(file_name: str, sha256: str) -> None:
+    loaded_at = datetime.now(timezone.utc)
+
     with _connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -90,7 +92,7 @@ def load_trip(path):
     path = INCOMING_DIR / path
     sha = calculate_sha256(path)
 
-    if is_file_loaded(path, sha):
+    if is_file_loaded(path.name, sha):
         print(f"{path.name} skipped (already loaded).")
         return None
     
@@ -119,12 +121,34 @@ def upload_all_trips(folder_path):
             rows, file_name, sha = trips_data
 
             valid_rows, rejected_rows = format_trip(rows)
-
+            print(
+                f"{file_name}: valid={len(valid_rows)}, rejected={len(rejected_rows)}"
+            )
+    
+            print(
+                "empty driver_id in valid:",
+                sum(row["driver_id"] == "" for row in valid_rows)
+            )
             insert_trips(valid_rows)
             insert_rejected(rejected_rows)
 
             insert_loaded_file(file_name, sha)
 
+def upload_trip(file_name):
+    trips_data = load_trip(file_name)
+
+    if trips_data is None:
+        return
+
+    rows, loaded_file_name, sha = trips_data
+
+    valid_rows, rejected_rows = format_trip(rows)
+
+    insert_trips(valid_rows)
+    insert_rejected(rejected_rows)
+    insert_loaded_file(loaded_file_name, sha)
+
+    print(f"{loaded_file_name} lines={len(rows)} loaded={len(valid_rows)} rejected={len(rejected_rows)}")
 
 def upload_cities(path):
     cities_data = load_cities(path)
@@ -133,6 +157,7 @@ def upload_cities(path):
     
     rows, file_name, sha = cities_data
     rows = format_cities(rows)
+    execute("TRUNCATE TABLE raw.cities")
     insert_cities(rows)
     insert_loaded_file(file_name, sha)
 
@@ -143,6 +168,7 @@ def upload_drivers(path):
     
     rows, file_name, sha = drivers_data
     rows = format_drivers(rows)
+    execute("TRUNCATE TABLE raw.drivers")
     insert_drivers(rows)
     insert_loaded_file(file_name, sha)
 
@@ -166,7 +192,7 @@ def insert_trips(Dicts) -> None:
                 )
                 VALUES (
                     %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s, %s
+                    %s, %s, %s, %s, %s, %s
                 )
                 """,
                 [

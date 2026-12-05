@@ -3,16 +3,17 @@ import sys
 from pathlib import Path
 
 from ridehail import db
-from load import upload_cities
-from load import upload_drivers
-from load import upload_all_trips
-from load import upload_trip
-
+from .load import upload_cities
+from .load import upload_drivers
+from .load import upload_all_trips
+from .load import upload_trip
+from .report import write_reports
 
 DATA_DIR = Path("/data")
 REFERENCE_DIR = DATA_DIR / "reference"
 INCOMING_DIR = DATA_DIR / "incoming"
 REPORTS_DIR = Path("/reports")
+SQL_DIR = Path(__file__).resolve().parent.parent / "sql"
 
 
 def cmd_close(args: argparse.Namespace) -> int:
@@ -24,24 +25,36 @@ def cmd_close(args: argparse.Namespace) -> int:
     upload_drivers(REFERENCE_DIR)
     upload_all_trips(INCOMING_DIR)
 
-
-    upload_all_trips(INCOMING_DIR)
-    # TODO: write the reports into REPORTS_DIR
-    print("TODO, reports")
+    db.execute((SQL_DIR / "03_core.sql").read_text(encoding="utf-8"))
+    db.execute((SQL_DIR / "04_marts.sql").read_text(encoding="utf-8"))
+    
+    write_reports(REPORTS_DIR)
+    print("Reports saved in csv files.")
     return 0
 
 
 def cmd_load(args: argparse.Namespace) -> int:
-    # TODO: load a single trip file (args.path) under the same rules as close
+    db.apply_schema()
+
+    upload_cities(REFERENCE_DIR)
+    upload_drivers(REFERENCE_DIR)
     upload_trip(args.path)
-    print(f"load: not implemented yet ({args.path})", file=sys.stderr)
-    return 1
+
+    db.execute(
+        (SQL_DIR / "03_core.sql").read_text(encoding="utf-8")
+    )
+
+    db.execute(
+        (SQL_DIR / "04_marts.sql").read_text(encoding="utf-8")
+    )
+
+    return 
 
 
 def cmd_report(args: argparse.Namespace) -> int:
-    # TODO: write the report CSVs into REPORTS_DIR
-    print("report: not implemented yet", file=sys.stderr)
-    return 1
+    write_reports(REPORTS_DIR)
+    print("Reports saved in csv files.")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
